@@ -1,0 +1,19 @@
+{
+  "name": "ئارنۆی ونبوو",
+  "short_name": "ئارنۆ",
+  "description": "یارییەکی ترسناک: ئارنۆ بە ناو سەد گوندی تاریکدا دەگەڕێتەوە بۆ لای دایکی.",
+  "lang": "ckb",
+  "dir": "rtl",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#060708",
+  "theme_color": "#060708",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
