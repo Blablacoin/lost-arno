@@ -9,21 +9,72 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#060708}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}</style>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#060708;color:#e9dcc6;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
+#ld{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;z-index:1;background:#060708;transition:opacity .4s}
+#ld h1{margin:0;font-size:clamp(34px,7vw,64px);font-weight:700}
+#ld .bar{width:min(360px,70vw);height:4px;background:#2a2622;border-radius:2px;overflow:hidden}
+#ld .bar i{display:block;height:100%;background:#d8b27a;transform-origin:right center;transform:scaleX(0);transition:transform .2s}
+#ld p{margin:0;font-size:15px;opacity:.85}
+#ld small{opacity:.55;font-size:12px}
+</style>
 </head>
 <body>
+<div id="ld"><h1>ئارنۆی ونبوو</h1><div class="bar"><i id="bar"></i></div><p id="msg">ئامادەکردن…</p><small id="sub" dir="ltr">Lost Arno</small></div>
 <script>
-// The start page of the app (Microsoft Store, installed web app). It is light, so the browser and the store's checks find
-// the manifest and the offline worker at once; the game itself (index.html, about 17 MB) opens inside it right after.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
-addEventListener('load', function () {
-  var f = document.createElement('iframe');
-  f.src = 'index.html' + location.search + location.hash; f.title = 'Lost Arno';
-  f.allow = 'autoplay; fullscreen; gamepad; gyroscope; accelerometer; microphone; screen-wake-lock';
-  f.setAttribute('allowfullscreen', '');
-  f.addEventListener('load', function () { try { f.contentWindow.focus(); } catch (e) {} });
-  document.body.appendChild(f);
-});
+// The start page of the app (Microsoft Store, installed web app). The game itself (index.html, about 17 MB) is kept in the
+// browser's cache after the first time. The first time it comes from the jsDelivr CDN, which from Kurdistan is many times
+// faster than GitHub Pages (measured on the owner's laptop: about 30 Mbps against 1), with a progress bar. It is checked
+// against the size and hash below; if anything is off it comes from GitHub Pages itself. Then it opens in the frame, served
+// from the cache by the offline worker (sw.js), so it keeps this site's saves and works without the internet afterwards.
+// tools/winapp/make.cjs fills in the four values below for each build.
+var GAME = new URL('index.html', location.href).href;
+var CDN = 'https://cdn.jsdelivr.net/gh/Blablacoin/lost-arno@main/index.html', SHA = '56c30a48937e2decb9d2bcc6363be2f124242d8f27789a8bfceaa6c6a9c7a86f', SIZE = 17103086, CACHE = 'arno-50e554ec67';
+(async function () {
+  var bar = document.getElementById('bar'), msg = document.getElementById('msg'), sub = document.getElementById('sub');
+  var show = function (f, t, s) { bar.style.transform = 'scaleX(' + Math.max(0, Math.min(1, f)) + ')'; if (t) msg.textContent = t; if (s !== undefined) sub.textContent = s; };
+  var swReady = 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).catch(function () { return null; }) : Promise.resolve(null);
+  // the frame must be served by the offline worker, or it would fetch the 17 MB again from the slow host
+  var controlled = function (ms) { return new Promise(function (res) {
+    if (!('serviceWorker' in navigator)) return res(false);
+    if (navigator.serviceWorker.controller) return res(true);
+    var done = false, fin = function () { if (!done) { done = true; res(!!navigator.serviceWorker.controller); } };
+    navigator.serviceWorker.addEventListener('controllerchange', fin); setTimeout(fin, ms);
+  }); };
+  var open = function () {
+    var f = document.createElement('iframe');
+    f.src = 'index.html' + location.search + location.hash; f.title = 'Lost Arno';
+    f.allow = 'autoplay; fullscreen; gamepad; gyroscope; accelerometer; microphone; screen-wake-lock';
+    f.setAttribute('allowfullscreen', '');
+    f.addEventListener('load', function () {
+      try { f.contentWindow.focus(); } catch (e) { /* a focus refused is harmless */ }
+      var l = document.getElementById('ld'); if (l) { l.style.opacity = '0'; setTimeout(function () { l.remove(); }, 450); }
+    });
+    document.body.appendChild(f);
+  };
+  var hex = async function (buf) { var h = await crypto.subtle.digest('SHA-256', buf); return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); };
+  var download = async function (url) {
+    var r = await fetch(url, { cache: 'no-store' }); if (!r.ok || !r.body) throw new Error('http ' + r.status);
+    var rd = r.body.getReader(), parts = [], n = 0;
+    for (;;) { var x = await rd.read(); if (x.done) break; parts.push(x.value); n += x.value.length; show(n / SIZE, null, (n / 1e6).toFixed(1) + ' / ' + (SIZE / 1e6).toFixed(1) + ' MB'); }
+    var buf = await new Blob(parts).arrayBuffer();
+    if (buf.byteLength !== SIZE || (window.crypto && crypto.subtle && (await hex(buf)) !== SHA)) throw new Error('check');
+    return buf;
+  };
+  try {
+    if (!('caches' in window)) { open(); return; }
+    if (!(await caches.match(GAME))) {
+      show(0, 'یارییەکە دادەبەزێت… تەنها جاری یەکەم', 'Downloading the game, first time only');
+      var buf;
+      try { buf = await download(CDN); } catch (e) { show(0, 'یارییەکە دادەبەزێت…', ''); buf = await download(GAME + '?direct=1'); }
+      await (await caches.open(CACHE)).put(GAME, new Response(buf, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+    }
+    show(1, 'ئامادەکردن…', '');
+    await swReady; await controlled(15000);
+    open();
+  } catch (e) { open(); }
+})();
 </script>
 </body>
 </html>
